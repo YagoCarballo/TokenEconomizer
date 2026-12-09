@@ -1022,7 +1022,7 @@ def call_name(host_name):
     return _CALLS.get(host_name, f"{host_name} -p")
 
 
-def runner_for(host_name, config, role=None):
+def runner_for(host_name, config, role=None, model=""):
     """The optimizer callable for this host. Each host's calls go through that host's own CLI,
     never another agent's. The caller decides whether a call is allowed: micro-skills' proposer
     when micro-skills is on, the loop guard's judge when the guard is. None for a host in
@@ -1030,8 +1030,9 @@ def runner_for(host_name, config, role=None):
 
     `role` (`judge`, `nudge`, `proposer`) lets `local_model` run that call on-device instead
     (`local_runner`), falling back to the host's CLI when the local call fails; on a host in
-    `NO_SIDE_CALLS` the local model is the only runner."""
-    call = _host_call(host_name, config)
+    `NO_SIDE_CALLS` the local model is the only runner. `model` overrides the configured
+    paid model for this host's calls (the session's active model, when the caller knows it)."""
+    call = _host_call(host_name, config, model)
     host = None if call is None else _noted(host_name, call)
     if role is not None:
         local = local_runner(role, config, fallback=host)
@@ -1040,10 +1041,10 @@ def runner_for(host_name, config, role=None):
     return host
 
 
-def _host_call(host_name, config):
+def _host_call(host_name, config, model=""):
     if host_name in NO_SIDE_CALLS:
         return None
-    model = getattr(config, f"{host_name}_paid_model", "") or config.paid_model
+    model = model or getattr(config, f"{host_name}_paid_model", "") or config.paid_model
     effort = getattr(config, f"{host_name}_paid_effort", "")
     kw = {"effort": effort} if effort else {}
     if host_name == "pi":

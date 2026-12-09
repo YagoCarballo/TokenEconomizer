@@ -25,17 +25,20 @@ RESULT = "judge/{sid}.result.json"
 class AsyncJudge:
     """The judge as `TurnGuard` sees it: `start` a job for a digest, `poll` for its verdict."""
 
-    def __init__(self, ctx, session_id, threshold):
+    def __init__(self, ctx, session_id, threshold, model=""):
         self.ctx = ctx
         self.sid = session_id
         self.threshold = float(threshold or 0)
+        # The session's active model (from the hook payload): the detached job runs its
+        # side-call on THIS model, not on a separately configured one.
+        self.model = model or ""
 
     def start(self, guard, digest):
         job = f"{guard.turn_key}:{guard.segment}:{guard.judge_calls}:{time.time():.3f}"
         self.ctx.store.write(REQUEST.format(sid=self.sid), {
             "id": job, "session_id": self.sid, "turn_key": guard.turn_key,
             "segment": guard.segment, "digest": digest, "threshold": self.threshold,
-            "at": time.time()})
+            "model": self.model, "at": time.time()})
         spawn_job(self.ctx, self.sid, job)
         return job
 
@@ -71,9 +74,11 @@ def run_job(ctx, session_id, job_id):
     # Each call asks for its own runner: `local_roles` may put the judge on-device and leave
     # the redirect on the agent's CLI, or the other way round. A paused host's CLI is skipped,
     # but a local runner (which needs no login) still answers.
-    runner = sidecall.runner_for(ctx.host.name, ctx.config, role="judge") if not paused \
+    runner = sidecall.runner_for(ctx.host.name, ctx.config, role="judge",
+                                 model=req.get("model") or "") if not paused \
         else sidecall.local_runner("judge", ctx.config)
-    writer = sidecall.runner_for(ctx.host.name, ctx.config, role="nudge") if not paused \
+    writer = sidecall.runner_for(ctx.host.name, ctx.config, role="nudge",
+                                 model=req.get("model") or "") if not paused \
         else sidecall.local_runner("nudge", ctx.config)
     verdict, written = None, None
     if runner is not None:

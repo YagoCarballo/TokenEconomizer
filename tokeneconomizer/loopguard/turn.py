@@ -491,7 +491,10 @@ class TurnGuard:
 
     # ---- the judge, rate-limited with backoff exactly as NudgeGuard._sampled_judge ----
     def _backoff(self, v):
-        if v and v.get("stuck") is False:
+        # A FAILED call (v is None) backs off like a SPARED one: resetting the gap on every
+        # failure hammers a dead judge channel at the base cadence for the whole spiral
+        # (216 failed side-calls in 25 min on 2026-12-08). Only a real verdict re-tightens.
+        if v is None or v.get("stuck") is False:
             self.judge_gap = min(self.JUDGE_MAX_GAP, self.judge_gap + self.JUDGE_BASE_GAP)
         else:
             self.judge_gap = self.JUDGE_BASE_GAP
@@ -523,6 +526,7 @@ class TurnGuard:
                 self.judge_pending = None
                 if v:
                     self.nudge_ready = (v.get("_nudge") or "").strip() or None
+                    self.judge_tokens += v.get("_tokens") or 0   # async verdicts were never charged
                 self._backoff(v)
                 return v or None
             if self.judge_pending:

@@ -137,9 +137,16 @@ def assess_abort(state, envelope=None, judge=None, thr=None):
     backstop_turns = thr.get("backstop_turns")
     if backstop_turns is None and envelope is not None:
         backstop_turns = envelope * thr["backstop_mult"]
+    # A zero-edit spiral (a bash-only loop that never touches the editor) has no churn to
+    # measure, so the strict classifier is blind to it; the same doomed signature shows up
+    # as sustained errors + stagnation + repeated identical failures. Without this arm the
+    # backstop never armed on the 1,172-call loop of 2026-12-08.
+    churnless = (state.error_outputs >= thr["error_outputs"]
+                 and state.stagnation >= thr["stagnation"]
+                 and state.repeated_fail_sigs >= 1)
     if (backstop_turns is not None
             and state.turns >= backstop_turns
-            and is_stuck(state, thr)):
+            and (is_stuck(state, thr) or churnless)):
         return True, (f"backstop:{state.turns}>={backstop_turns:.0f}"
                       f"turns stagnation={state.stagnation:.2f}")
 

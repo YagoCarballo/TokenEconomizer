@@ -194,10 +194,15 @@ export default function tokeneconomizer(pi: ExtensionAPI) {
   let prompts = 0;
   let turn = "";
 
+  // TE's judge and nudge-writer side-calls run their own `pi`; hand them the session's LIVE
+  // model (provider/id) so they reuse the model already loaded instead of a separately
+  // configured one -- this machine runs one heavy model at a time. Read live on every hook:
+  // `model_select` does not fire on session restore, but `base` is called per event.
   const base = (ctx: ExtensionContext) => ({
     session_id: ctx.sessionManager.getSessionId(),
     transcript_path: ctx.sessionManager.getSessionFile() ?? "",
     cwd: ctx.cwd,
+    model: ctx.model ? `${ctx.model.provider}/${ctx.model.id}` : "",
   });
 
   pi.on("session_start", async (event, ctx) => {

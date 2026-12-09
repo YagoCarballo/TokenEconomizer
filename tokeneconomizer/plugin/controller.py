@@ -416,7 +416,8 @@ class LiveController:
         if (sidecall.paused(self.host.name, self.ctx.root)
                 and not sidecall.local_routes("judge", self.ctx.config)):
             return NoVerdict()
-        return AsyncJudge(self.ctx, self.sid, thr.get("judge_confidence"))
+        return AsyncJudge(self.ctx, self.sid, thr.get("judge_confidence"),
+                          model=self.p.get("model") or "")
 
     def post_tool(self):
         if self.cfg.loopguard == "off" or self.host.is_subagent(self.p):
